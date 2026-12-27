@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Triage Lab · Ticket routing</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:790px;padding:6vh 5%;background:#eef2ee;color:#132f2b;font:16px/1.55 system-ui}
+header{font:700 13px monospace;letter-spacing:2px;border-bottom:1px solid #a5b8af;padding-bottom:18px}
+h1{font:normal clamp(34px,6vw,58px) Georgia;margin:32px 0 10px}
+main{background:white;border:1px solid #d7ded9;border-radius:18px;padding:5%;margin:24px 0}
+textarea{font:inherit;width:100%;border:1px solid #92b2a6;border-radius:10px;padding:14px;margin:8px 0;resize:vertical}
+button{border:0;background:#e6f2ed;padding:10px 14px;border-radius:22px;color:#064e42;cursor:pointer;margin:3px}
+h2{font-size:32px;color:#156450;margin:18px 0 5px}
+.row{display:grid;grid-template-columns:80px 1fr 56px;align-items:center;gap:10px;margin:14px 0;font:14px monospace}
+trackbar{background:#e7eeec;border-radius:8px;overflow:hidden}i{background:#26816c;height:10px;display:block}
+small{color:#46645d}input{accent-color:#176f58;vertical-align:middle}
+</style>
+<header>TRIAGE LAB &nbsp; / &nbsp; LOCAL MODEL</header>
+<h1>Where should this ticket go?</h1>
+<p>Change a word to see how the model routes a support request.</p>
+<main><label for="ticket">Customer message</label>
+<textarea id="ticket" rows="2" maxlength="800">Please refund my duplicate payment</textarea>
+<div id="examples"><button>Reset password</button><button>Track parcel</button><button>Payment login</button></div>
+<h2 id="label" aria-live="polite"></h2><div id="bars"></div>
+<small>Raw linear scores · bar lengths show magnitude relative to the largest score.</small>
+<p><label>Review threshold <input id="margin" type="range" min="0" max="1" step=".01" value=".18"> <output id="level"></output></label></p>
+<div id="reason"></div><div id="terms"></div></main>
+<small>Trained on 18 synthetic tickets with micrograd. Scores are not probabilities. No data leaves this page.</small>
+<script src="weights.js"></script>
+<script>
+const el=id=>document.getElementById(id);
+function draw(){
+ const words=[...new Set(el('ticket').value.toLowerCase().match(/[a-z]+/g)||[])].filter(w=>Object.hasOwn(weights.Billing,w));
+ const scores=Object.entries(weights).map(([name,row])=>[name,words.reduce((s,w)=>s+row[w],0)]).sort((a,b)=>b[1]-a[1]);
+ const [[best,a],[second,b]]=scores, gap=a-b, threshold=+el('margin').value;
+ el('level').textContent=threshold.toFixed(2);
+ el('label').textContent=gap>threshold?best:'Review';
+ el('bars').replaceChildren();
+ for(const [name,score] of scores){
+  const row=document.createElement('div');row.className='row';
+  row.innerHTML='<span>'+name+'</span><trackbar><i></i></trackbar><span>'+score.toFixed(3)+'</span>';
+  row.querySelector('i').style.width=100*Math.abs(score)/Math.max(.001,...scores.map(x=>Math.abs(x[1])))+'%';
+  el('bars').append(row);
+ }
+ el('reason').textContent=words.length?best+' leads '+second+' by '+gap.toFixed(3)+(gap>threshold?' — route automatically.':' — send to a reviewer.'):'No known words. Send to a reviewer.';
+ el('terms').replaceChildren();
+ for(const word of words){
+  const chip=document.createElement('button');
+  chip.textContent=word+' '+weights[best][word].toFixed(3)+' ×';
+  chip.title='Remove this word and recompute';
+  chip.onclick=()=>{el('ticket').value=el('ticket').value.replace(/[a-z]+/gi,s=>s.toLowerCase()===word?'':s);draw()};
+  el('terms').append(chip);
+ }
+}
+document.querySelectorAll('#examples button').forEach(btn=>btn.onclick=()=>{el('ticket').value=btn.textContent;draw()});
+el('ticket').oninput=el('margin').oninput=draw;draw();
+</script></html>
